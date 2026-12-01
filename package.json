@@ -1,0 +1,12 @@
+{
+  "name": "zero-downtime-auto-deployment",
+  "version": "1.2.4",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2"
+  }
+}

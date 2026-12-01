@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zero-Downtime Auto-Deployment</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700;800&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#06101F;--panel:#0D1B2E;--line:#1F3653;--text:#EAF1F8;--muted:#8FA3B8;--blue:#3B8BFF;--green:#35D07F;--red:#FF5C5C;--amber:#F5B942;
+--head:'Bricolage Grotesque',system-ui,sans-serif;--body:'IBM Plex Sans',system-ui,sans-serif}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg) radial-gradient(900px 420px at 85% -5%,#12356455,transparent) no-repeat;color:var(--text);font:400 16px/1.6 var(--body)}
+:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+.wrap{max-width:1080px;margin:0 auto;padding:0 24px}
+.top{padding:20px 24px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
+.brand{font:800 20px var(--head);display:flex;align-items:center;gap:10px}
+.badge{font:600 12px var(--body);padding:3px 10px;border-radius:99px;background:#122946;border:1px solid var(--line);color:var(--green)}
+.rbac{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+.rbac select{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font:500 13px var(--body);cursor:pointer}
+.hero{display:grid;grid-template-columns:1.3fr 1fr;gap:32px;align-items:center;padding-top:20px}
+h1{font:800 clamp(38px,6vw,64px)/1.02 var(--head);letter-spacing:-.03em}
+h1 span{display:block;color:var(--green)}
+.lead{color:var(--muted);font-size:18px;margin:16px 0 22px;max-width:29em}
+h2{font:700 26px/1.2 var(--head);letter-spacing:-.01em;margin-bottom:6px}
+.sub{color:var(--muted);font-size:15px;margin-bottom:16px}
+.seg{display:inline-flex;flex-wrap:wrap;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:5px}
+.seg button{background:none;border:0;color:var(--muted);font:500 14px var(--body);padding:8px 14px;border-radius:8px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--blue);color:#fff}
+.desc{color:var(--muted);font-size:14px;margin:10px 0 14px;min-height:22px}
+.opts{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:16px;font-size:14px;color:var(--muted)}
+.chk{display:inline-flex;align-items:center;gap:8px;cursor:pointer;user-select:none;background:var(--panel);border:1px solid var(--line);padding:7px 12px;border-radius:10px}
+.chk input{accent-color:var(--amber);width:15px;height:15px;cursor:pointer}
+.btns{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.btn{font:700 16px var(--head);border:0;border-radius:12px;padding:13px 24px;cursor:pointer;background:var(--green);color:#04210F}
+.btn.ghost{background:none;border:1px solid var(--line);color:var(--text)}
+.btn:disabled,.seg button:disabled{opacity:.45;cursor:not-allowed}
+.rbac-note{font-size:13px;color:var(--amber);display:none}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:22px}
+.status big{display:flex;align-items:center;gap:12px;font:700 24px var(--head);margin:6px 0 16px}
+.dot{width:14px;height:14px;border-radius:50%;background:var(--green);box-shadow:0 0 0 0 #35D07F99;animation:pulse 2s infinite}
+.dot.warn{background:var(--amber);animation:none}
+@keyframes pulse{70%{box-shadow:0 0 0 12px #35D07F00}100%{box-shadow:0 0 0 0 #35D07F00}}
+.kv{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.kv small,.n small{display:block;color:var(--muted);font-size:13px}
+.kv strong,.n strong{font:700 22px var(--head)}
+.real{margin-top:14px;font-size:13px;color:var(--muted);border-top:1px solid var(--line);padding-top:12px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px}
+section{padding-top:56px}
+.stages{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.stage{border:1px solid var(--line);border-radius:14px;padding:15px;background:var(--panel);transition:border-color .4s}
+.stage b{font:700 17px var(--head);display:block}
+.stage .meta{font-size:12px;color:var(--muted);margin-top:2px}
+.stage .st{color:var(--muted);font-size:13px;margin:6px 0 10px}
+.fill{height:4px;border-radius:4px;background:var(--line)}
+.stage.run{border-color:var(--blue)}.stage.done{border-color:var(--green)}.stage.fail{border-color:var(--red)}
+.stage.done .fill{background:var(--green)}.stage.fail .fill{background:var(--red)}
+.stage.run .fill{background:linear-gradient(90deg,var(--blue),transparent) no-repeat;background-size:50% 100%;background-color:var(--line);animation:slide 1.1s linear infinite}
+@keyframes slide{from{background-position:-60% 0}to{background-position:160% 0}}
+.cluster{display:grid;grid-template-columns:1fr 64px 1fr;gap:0;align-items:stretch}
+.col h3{font:700 19px var(--head);margin-bottom:12px;display:flex;justify-content:space-between;align-items:center}
+.col.cur h3 span{color:var(--blue)}.col.nxt h3 span{color:var(--green)}
+.pods{display:grid;gap:10px}
+.pod{border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:#0A172A;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px;transition:opacity .5s,border-color .5s}
+.pod small{display:block;color:var(--muted);font-size:12px}
+.led{width:10px;height:10px;border-radius:50%;background:#4B5F76;flex:none}
+.pod.idle,.pod.stopped{opacity:.35}
+.pod.starting,.pod.checking,.pod.draining{border-style:dashed;border-color:var(--amber)}
+.pod.starting .led,.pod.checking .led,.pod.draining .led{background:var(--amber)}
+.pod.running .led{background:var(--green)}
+.pod.failed{border-color:var(--red)}.pod.failed .led{background:var(--red)}
+.cur .pod.running{border-color:var(--blue)}.nxt .pod.running{border-color:var(--green)}
+.mid{display:flex;align-items:center;justify-content:center;color:var(--muted);font:700 26px var(--head)}
+.split{display:flex;height:34px;border-radius:10px;overflow:hidden;background:var(--line);margin:8px 0 14px}
+.split div{display:flex;align-items:center;padding:0 12px;font:500 13px var(--body);white-space:nowrap;overflow:hidden;transition:width .7s ease}
+.split .a{background:var(--blue)}.split .b{background:var(--green);color:#04210F}
+.tape{display:flex;gap:3px;height:38px;margin:12px 0 16px}
+.tick{flex:1;border-radius:3px;background:#17304D}
+.tick.cur{background:var(--blue)}.tick.nxt{background:var(--green)}.tick.bad{background:var(--red)}
+.nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:14px}
+.log{margin-top:16px;background:#0A172A;border-radius:12px;padding:14px 16px;font-size:14px;color:#C9D6E2;min-height:138px}
+.log p+p{margin-top:4px}.log em{font-style:normal;color:var(--green);font-weight:500}.log .err{color:var(--red);font-weight:500}
+.log time{color:var(--muted);margin-right:8px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font:600 12px var(--body);text-transform:uppercase;letter-spacing:.04em}
+.pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600}
+.pill.ok{background:#35D07F22;color:var(--green)}.pill.rb{background:#FF5C5C22;color:var(--red)}
+footer{margin:64px auto 0;padding:24px;border-top:1px solid var(--line);color:var(--muted);font-size:14px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px}
+@media(max-width:860px){.hero,.stages,.cluster{grid-template-columns:1fr}.mid{padding:10px;transform:rotate(90deg)}}
+@media(prefers-reduced-motion:reduce){.dot,.stage.run .fill{animation:none}.split div{transition:none}}
+
+.spark-wrap{margin:14px 0 6px;background:#0A172A;border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+.spark-head{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--muted);margin-bottom:6px}
+.spark-svg{width:100%;height:56px;display:block}
+.audit-bar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px}
+.audit-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.audit-actions select,.btn.sm{background:#0A172A;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:6px 12px;font:500 13px var(--body);cursor:pointer}
+.btn.warn{border-color:var(--amber);color:var(--amber)}
+
+.toast{position:fixed;right:22px;bottom:22px;background:#0D1B2E;border:1px solid var(--green);color:var(--text);padding:12px 18px;border-radius:12px;font:500 14px var(--body);box-shadow:0 12px 30px #0008;z-index:60;opacity:0;transform:translateY(12px);pointer-events:none;transition:opacity .25s,transform .25s}
+.toast.show{opacity:1;transform:translateY(0)}
+.toast.bad{border-color:var(--red)}
+.ctrl-sel{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:7px 11px;font:500 13px var(--body);cursor:pointer}
+</style>
+</head>
+<body>
+<div class="top wrap">
+  <div class="brand">ZeroDowntime <span class="badge">K8s &bull; CI/CD &bull; Prometheus</span></div>
+  <div class="rbac">
+    <span id="authBadge" style="color:var(--text);font-weight:600">Role: Admin</span>
+    <button class="btn ghost" id="metricsOpenBtn" style="padding:6px 12px;font-size:13px;border-radius:8px">API / Metrics</button>
+    <button class="btn ghost" id="loginOpenBtn" style="padding:6px 12px;font-size:13px;border-radius:8px">Switch / Login</button>
+  </div>
+</div>
+
+<header class="wrap hero">
+  <div>
+    <h1>Zero-Downtime <span>Auto-Deployment</span></h1>
+    <p class="lead">Ship updates. Keep your site live. Always. Pick a strategy, monitor Prometheus probes, and watch automatic rollback protect availability.</p>
+    <div class="seg" role="group" aria-label="Deployment strategy">
+      <button data-s="rolling" aria-pressed="true">Rolling update</button>
+      <button data-s="bluegreen" aria-pressed="false">Blue-green</button>
+      <button data-s="canary" aria-pressed="false">Canary</button>
+    </div>
+    <p class="desc" id="desc"></p>
+    <div class="opts">
+      <label class="chk"><input type="checkbox" id="simFail"> Simulate error-rate breach (&gt;2% threshold &rarr; Auto-Rollback)</label>
+      <label class="chk"><input type="checkbox" id="fastMode"> 2x Fast Demo Speed</label>
+      <select id="podCount" class="ctrl-sel" title="Pod Replicas"><option value="3">3 Pods</option><option value="5">5 Pods</option></select>
+      <select id="canaryPct" class="ctrl-sel" title="Canary Weight"><option value="10">Canary: 10%</option><option value="25">Canary: 25%</option><option value="50">Canary: 50%</option></select>
+    </div>
+    <div class="btns">
+      <button class="btn" id="go">Deploy v1.2.4</button>
+      <button class="btn ghost warn" id="manualRb" disabled>Rollback</button>
+      <button class="btn ghost" id="reset">Reset demo</button>
+      <span class="rbac-note" id="rbacNote">Viewer role is read-only. Switch to Admin to deploy.</span>
+    </div>
+  </div>
+  <div class="card status" aria-live="polite">
+    <small style="color:var(--muted)">Site status &amp; Probes</small>
+    <big><span class="dot" id="dot"></span><span id="stat">Live and available</span></big>
+    <div class="kv">
+      <div><small>Version serving users</small><strong id="liveV">v1.2.3</strong></div>
+      <div><small>Availability</small><strong id="avail">100%</strong></div>
+      <div><small>Error rate (Prometheus)</small><strong id="errRate">0.0%</strong></div>
+      <div><small>P95 latency (Grafana)</small><strong id="lat">22 ms</strong></div>
+    </div>
+    <div class="real" id="real"><span>maxSurge: 1 | maxUnavailable: 0</span><span id="backendMode">Backend: Simulation Mode</span></div>
+  </div>
+</header>
+
+<section class="wrap">
+  <h2>CI/CD &amp; Kubernetes Pipeline</h2>
+  <p class="sub">Docker image build, automated tests &amp; CVE vulnerability scan, Kubernetes probe rollout, and Prometheus monitoring.</p>
+  <div class="stages">
+    <div class="stage" id="s0"><b>Build &amp; Docker</b><div class="meta">Versioned Image Tag</div><div class="st">Waiting</div><div class="fill"></div></div>
+    <div class="stage" id="s1"><b>Test &amp; CVE Scan</b><div class="meta">GitHub Actions / Jenkins</div><div class="st">Waiting</div><div class="fill"></div></div>
+    <div class="stage" id="s2"><b>K8s Deploy</b><div class="meta">Readiness &amp; Liveness Probes</div><div class="st">Waiting</div><div class="fill"></div></div>
+    <div class="stage" id="s3"><b>Prom &amp; Audit</b><div class="meta">Threshold &amp; History</div><div class="st">Waiting</div><div class="fill"></div></div>
+  </div>
+</section>
+
+<section class="wrap">
+  <h2>Kubernetes Cluster &amp; Pods</h2>
+  <p class="sub">Current pods serve users until new pods pass Readiness and Liveness probes and Ingress shifts traffic.</p>
+  <div class="cluster">
+    <div class="col cur"><h3>Current version <span id="curV"></span></h3><div class="pods" id="curPods"></div></div>
+    <div class="mid" aria-hidden="true">&gt;</div>
+    <div class="col nxt"><h3>New version <span id="nxtV"></span></h3><div class="pods" id="nxtPods"></div></div>
+  </div>
+</section>
+
+<section class="wrap">
+  <h2>Live Traffic &amp; Telemetry</h2>
+  <p class="sub">Each bar is one request (300 ms). Blue = current version, Green = new version, Red = error/threshold breach.</p>
+  <div class="card">
+    <div class="split" id="split"></div>
+    <div class="tape" id="tape"></div>
+    <div class="spark-wrap"><div class="spark-head"><span>Grafana-Style P95 Latency &amp; Error Spike Monitor</span><span id="sparkVal">22 ms | 0.0% err</span></div><svg class="spark-svg" id="sparkSvg" viewBox="0 0 600 56" preserveAspectRatio="none"><polyline id="sparkLine" fill="none" stroke="#35D07F" stroke-width="2.5" points="0,42 600,42"/><polyline id="sparkErr" fill="none" stroke="#FF5C5C" stroke-width="2" points="0,54 600,54"/></svg></div>
+    <div class="nums">
+      <div class="n"><small>Requests served</small><strong id="sent">0</strong></div>
+      <div class="n"><small>Failed requests</small><strong id="failed">0</strong></div>
+      <div class="n"><small>Served by current</small><strong id="byCur">0</strong></div>
+      <div class="n"><small>Served by new</small><strong id="byNew">0</strong></div>
+    </div>
+    <div class="log" id="log" aria-live="polite"></div>
+  </div>
+</section>
+
+<section class="wrap">
+  <div class="audit-bar"><div><h2>Deployment History &amp; Audit Events</h2><p class="sub" style="margin-bottom:0">Records every release, strategy, RBAC actor, and automatic rollback.</p></div><div class="audit-actions"><select id="auditFilter"><option value="all">All Strategies</option><option value="rolling">Rolling</option><option value="bluegreen">Blue-Green</option><option value="canary">Canary</option></select><button class="btn sm" id="exportCsv">Export CSV</button><button class="btn sm" id="clearAudit">Clear</button></div></div>
+  <div class="card" style="overflow-x:auto">
+    <table>
+      <thead><tr><th>Time</th><th>Target Version</th><th>Strategy</th><th>Actor (RBAC)</th><th>Outcome</th></tr></thead>
+      <tbody id="auditBody">
+        <tr><td>Initial</td><td>v1.2.3</td><td>Baseline</td><td>System</td><td><span class="pill ok">Live (3/3 Pods)</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<footer class="wrap">
+  <span>Built by Bandhna Rani (GU-2023-3427), GNA University, Phagwara</span>
+  <span>Node.js &bull; Docker &bull; Kubernetes &bull; Prometheus &bull; CI/CD</span>
+</footer>
+
+
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<div id="metricsModal" style="display:none;position:fixed;inset:0;background:#030812cc;align-items:center;justify-content:center;z-index:50;padding:20px">
+  <div class="card" style="max-width:560px;width:100%">
+    <h2 style="font-size:21px;margin-bottom:6px">Live Backend API &amp; Prometheus Metrics</h2>
+    <p class="sub" style="margin-bottom:12px">Real-time output fetched from <code>GET /api/info</code> and <code>GET /metrics</code>.</p>
+    <pre id="metricsPre" style="background:#050B16;border:1px solid var(--line);border-radius:10px;padding:12px;font-size:13px;color:#CBE1FF;overflow-x:auto;margin-bottom:14px">Loading...</pre>
+    <button class="btn ghost" id="closeMetrics" style="padding:8px 16px;font-size:14px">Close</button>
+  </div>
+</div>
+
+<div id="loginModal" style="display:none;position:fixed;inset:0;background:#030812cc;align-items:center;justify-content:center;z-index:50;padding:20px">
+  <div class="card" style="max-width:400px;width:100%">
+    <h2 style="font-size:21px;margin-bottom:6px">Server RBAC Login (JWT)</h2>
+    <p class="sub" style="margin-bottom:14px">Sign in with Admin or Viewer credentials verified by Node.js backend.</p>
+    <div style="display:grid;gap:10px;margin-bottom:14px">
+      <input id="uName" placeholder="Username (admin or viewer)" value="admin" style="padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:#0A172A;color:var(--text);font:400 14px var(--body)">
+      <input id="uPass" type="password" placeholder="Password" value="admin123" style="padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:#0A172A;color:var(--text);font:400 14px var(--body)">
+    </div>
+    <div id="loginErr" style="color:var(--red);font-size:13px;margin-bottom:10px;display:none"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+      <button class="btn" id="doLogin" style="padding:9px 16px;font-size:14px">Login</button>
+      <button class="btn ghost" id="quickAdmin" style="padding:8px 12px;font-size:13px">Demo Admin</button>
+      <button class="btn ghost" id="quickViewer" style="padding:8px 12px;font-size:13px">Demo Viewer</button>
+      <button class="btn ghost" id="closeLogin" style="padding:8px 12px;font-size:13px">Cancel</button>
+    </div>
+    <small style="color:var(--muted)">Demo: <code>admin / admin123</code> | <code>viewer / viewer123</code></small>
+  </div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const sleep = ms => new Promise(r => setTimeout(r, $('#fastMode') && $('#fastMode').checked ? Math.round(ms / 2) : ms));
+const rid = n => Math.random().toString(36).slice(2, 2 + n);
+const bump = v => { const p = v.split('.'); p[2] = +p[2] + 1; return p.join('.'); };
+const DESC = {
+  rolling: 'Pods are replaced one at a time (maxSurge: 1, maxUnavailable: 0). Some pods always serve users.',
+  bluegreen: 'The new green environment starts next to blue. Ingress switches 100% traffic in one step.',
+  canary: 'A canary pod receives 10% of users first. Prometheus checks error rate before full promotion.'
+};
+const LABEL = {idle:'Waiting', starting:'Starting', checking:'Checking probes', running:'Running', draining:'Draining requests', stopped:'Stopped', failed:'Probe Failed'};
+
+let cur, next, prevVer = null, strategy = 'rolling', busy = false, forced = null, curPods, nextPods;
+let latHist = Array(30).fill(22), errHist = Array(30).fill(0), auditData = [{ time: 'Initial', version: 'v1.2.3', strategy: 'Baseline', actor: 'System', outcome: 'Live (3/3 Pods)', ok: true }];
+let stat = {sent:0, failed:0, byCur:0, byNew:0};
+let role = 'admin';
+
+function pods(version, state){ const h = rid(9); const cnt = $('#podCount') ? +$('#podCount').value : 3; return Array.from({length: cnt}, () => ({name:'zd-app-' + h + '-' + rid(5), state})); }
+function init(){
+  cur = '1.2.3'; next = '1.2.4'; prevVer = null; forced = null;
+  curPods = pods(cur, 'running'); nextPods = pods(next, 'idle');
+  stat = {sent:0, failed:0, byCur:0, byNew:0};
+  $('#tape').innerHTML = '<span class="tick"></span>'.repeat(48);
+  $('#log').innerHTML = ''; log('Version <em>v' + cur + '</em> is live on 3 pods.');
+  [0,1,2,3].forEach(i => setStage(i, ''));
+  $('#go').textContent = 'Deploy v' + next;
+  render();
+}
+function getNew(){
+  if (forced !== null) return forced;
+  const n = nextPods.filter(p => p.state === 'running').length, c = curPods.filter(p => p.state === 'running').length;
+  return n + c ? Math.round(100 * n / (n + c)) : 0;
+}
+function podHTML(p){ return '<div class="pod ' + p.state + '"><div>' + p.name + '<small>' + LABEL[p.state] + '</small></div><span class="led"></span></div>'; }
+function render(){
+  const t = getNew();
+  $('#curV').textContent = 'v' + cur; $('#nxtV').textContent = 'v' + next;
+  $('#curPods').innerHTML = curPods.map(podHTML).join('');
+  $('#nxtPods').innerHTML = nextPods.map(podHTML).join('');
+  $('#split').innerHTML = '<div class="a" style="width:' + (100 - t) + '%">' + (100 - t >= 18 ? 'v' + cur + '  ' + (100 - t) + '%' : '') + '</div><div class="b" style="width:' + t + '%">' + (t >= 18 ? 'v' + next + '  ' + t + '%' : '') + '</div>';
+  $('#liveV').textContent = t >= 100 ? 'v' + next : t > 0 ? 'v' + cur + ' & v' + next : 'v' + cur;
+  ['sent','failed','byCur','byNew'].forEach(k => $('#' + k).textContent = stat[k]);
+  const a = stat.sent ? Math.round(1000 * (stat.sent - stat.failed) / stat.sent) / 10 : 100;
+  const errPct = stat.sent ? (Math.round(1000 * stat.failed / stat.sent) / 10).toFixed(1) : '0.0';
+  $('#avail').textContent = a + '%';
+  $('#errRate').textContent = errPct + '%';
+  $('#lat').textContent = (22 + (t > 0 && t < 100 ? 6 : 0) + (stat.failed ? 18 : 0)) + ' ms';
+  $('#stat').textContent = stat.failed ? 'Degraded / Rolled Back' : 'Live and available';
+  $('#dot').className = 'dot' + (stat.failed ? ' warn' : '');
+  const curLat = 22 + (t > 0 && t < 100 ? 6 : 0) + (stat.failed ? 18 : 0);
+  const curErr = stat.sent ? (100 * stat.failed / stat.sent) : 0;
+  latHist.push(curLat); if (latHist.length > 30) latHist.shift();
+  errHist.push(curErr); if (errHist.length > 30) errHist.shift();
+  if ($('#sparkLine')) {
+    $('#sparkLine').setAttribute('points', latHist.map((v, i) => `${Math.round(i * (600 / 29))},${Math.max(6, 54 - Math.min(48, (v - 15) * 1.3))}`).join(' '));
+    $('#sparkErr').setAttribute('points', errHist.map((v, i) => `${Math.round(i * (600 / 29))},${Math.max(4, 54 - Math.min(48, v * 8))}`).join(' '));
+    $('#sparkVal').textContent = curLat + ' ms | ' + curErr.toFixed(1) + '% err';
+  }
+  updateButtons();
+}
+function updateButtons(){
+  const isViewer = role === 'viewer';
+  $('#go').disabled = busy || isViewer;
+  $('#reset').disabled = busy || isViewer;
+  if ($('#manualRb')) {
+    $('#manualRb').disabled = busy || isViewer || !prevVer;
+    $('#manualRb').textContent = prevVer ? 'Rollback to v' + prevVer : 'Rollback';
+  }
+  if ($('#clearAudit')) $('#clearAudit').disabled = busy || isViewer;
+  $('#rbacNote').style.display = isViewer ? 'inline' : 'none';
+  document.querySelectorAll('.seg button').forEach(b => b.disabled = busy);
+}
+function log(html){
+  const l = $('#log'), p = document.createElement('p');
+  p.innerHTML = '<time>' + new Date().toLocaleTimeString() + '</time>' + html;
+  l.appendChild(p); while (l.children.length > 7) l.firstChild.remove();
+}
+function renderAuditTable(){
+  const f = $('#auditFilter') ? $('#auditFilter').value : 'all';
+  const rows = f === 'all' ? auditData : auditData.filter(e => String(e.strategy).toLowerCase() === f);
+  $('#auditBody').innerHTML = rows.map(e =>
+    '<tr><td>' + e.time + '</td><td>' + e.version + '</td><td>' + e.strategy + '</td><td>' + e.actor + '</td><td><span class="pill ' + (e.ok ? 'ok' : 'rb') + '">' + e.outcome + '</span></td></tr>'
+  ).join('');
+}
+
+let toastTimer = null;
+function showToast(msg, bad=false){
+  const el = $('#toast'); if (!el) return;
+  el.textContent = msg;
+  el.className = 'toast show' + (bad ? ' bad' : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.className = 'toast'; }, 3500);
+}
+
+function addAudit(ver, strat, status, ok){
+  const entry = {
+    time: new Date().toLocaleTimeString(),
+    version: ver,
+    strategy: strat,
+    actor: authUser + ' (' + role + ')',
+    outcome: status,
+    ok: ok
+  };
+  auditData.unshift(entry);
+  renderAuditTable();
+  if (backendOnline) {
+    fetch(ok ? '/api/deploy' : '/api/rollback', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(authToken ? { 'Authorization': 'Bearer ' + authToken } : {})
+      },
+      body: JSON.stringify(entry)
+    }).then(r => r.ok ? r.json() : null).then(d => {
+      if (d && d.version) $('#backendMode').textContent = 'Live Node.js Pod: ' + (d.pod || 'local') + ' (v' + d.version + ')';
+    }).catch(() => {});
+  }
+}
+function setStage(i, s){
+  const el = $('#s' + i); el.className = 'stage ' + s;
+  el.querySelector('.st').textContent = s === 'run' ? 'In progress' : s === 'done' ? 'Done' : s === 'fail' ? 'Threshold Breach' : 'Waiting';
+}
+function addTick(cls){ const t = $('#tape'); t.firstChild.remove(); const s = document.createElement('span'); s.className = 'tick ' + cls; t.appendChild(s); }
+
+setInterval(() => {
+  const wantNew = Math.random() * 100 < getNew();
+  const has = list => list.some(p => p.state === 'running');
+  let side = wantNew ? 'nxt' : 'cur';
+  if (side === 'nxt' && !has(nextPods)) side = 'cur';
+  if (side === 'cur' && !has(curPods)) side = has(nextPods) ? 'nxt' : null;
+  stat.sent++;
+  if (!side) { stat.failed++; addTick('bad'); }
+  else { side === 'nxt' ? stat.byNew++ : stat.byCur++; addTick(side); }
+  render();
+}, 300);
+
+async function start(p){ p.state = 'starting'; render(); await sleep(900); p.state = 'checking'; render(); await sleep(850); p.state = 'running'; render(); }
+async function stop(p){ p.state = 'draining'; render(); await sleep(850); p.state = 'stopped'; render(); }
+
+async function deploy(){
+  if (busy || role === 'viewer') return;
+  busy = true; updateButtons();
+  const shouldFail = $('#simFail').checked;
+
+  setStage(0, 'run'); log('Building Docker image <em>zd-app:' + next + '</em>'); await sleep(1400); setStage(0, 'done');
+  setStage(1, 'run'); log('CI/CD tests &amp; container CVE scan passed'); await sleep(1400); setStage(1, 'done');
+  setStage(2, 'run');
+
+  let rolledBack = false;
+  if (shouldFail) {
+    forced = 10; log('Starting canary/new pod <em>' + nextPods[0].name + '</em>');
+    await start(nextPods[0]);
+    setStage(3, 'run');
+    log('<span class="err">Prometheus alert: Error rate breached 2.0% threshold!</span>');
+    for (let k = 0; k < 3; k++) { stat.failed++; stat.sent++; addTick('bad'); }
+    nextPods[0].state = 'failed'; forced = 0; render();
+    setStage(2, 'fail'); setStage(3, 'fail');
+    await sleep(1200);
+    log('<em>Auto-Rollback triggered:</em> traffic restored to v' + cur + ' pods');
+    log('[Webhook &rarr; Slack #ops-alerts] Alert: Auto-Rollback to v' + cur);
+    showToast('Auto-Rollback triggered! Restored v' + cur, true);
+    nextPods[0].state = 'stopped'; render();
+    addAudit('v' + next, strategy, 'Rolled Back to v' + cur, false);
+    rolledBack = true;
+  } else if (strategy === 'rolling') {
+    for (let i = 0; i < curPods.length; i++) {
+      log('Starting new pod <em>' + nextPods[i].name + '</em> (maxSurge: 1)');
+      await start(nextPods[i]); log('Readiness probe passed, pod receives traffic');
+      log('Draining &amp; stopping old pod ' + curPods[i].name); await stop(curPods[i]);
+    }
+  } else if (strategy === 'bluegreen') {
+    forced = 0; log('Starting full Green environment next to Blue');
+    await Promise.all(nextPods.map((p, i) => sleep(i * 350).then(() => start(p))));
+    log('Green probes healthy. <em>Ingress switching 100% traffic</em>'); forced = 100; render(); await sleep(1300);
+    log('Draining Blue pods'); await Promise.all(curPods.map(stop));
+  } else {
+    const cw = $('#canaryPct') ? +$('#canaryPct').value : 10;
+    forced = cw; log('Starting Canary pod'); await start(nextPods[0]);
+    log('Canary receives <em>' + cw + '% traffic</em>. Prometheus watching errors'); await sleep(2400);
+    log('Error rate 0.0%. Promoting Canary to 100%');
+    await Promise.all(nextPods.slice(1).map((p, i) => sleep(i * 350).then(() => start(p))));
+    forced = 100; render(); await sleep(1100); log('Retiring old pods'); await Promise.all(curPods.map(stop));
+  }
+
+  if (!rolledBack) {
+    setStage(2, 'done'); setStage(3, 'run');
+    log('Prometheus &amp; Audit updated: <em>Version v' + next + ' is live.</em>');
+    log('[Webhook &rarr; Slack #ops-alerts] Deployed v' + next + ' (' + strategy + ')');
+    showToast('Version v' + next + ' is live (Zero-Downtime)!');
+    await sleep(900); setStage(3, 'done');
+    addAudit('v' + next, strategy, 'Live (Zero-Downtime)', true);
+    prevVer = cur; cur = next; next = bump(next); forced = null;
+    curPods = nextPods.map(p => ({name: p.name, state: 'running'})); nextPods = pods(next, 'idle');
+  } else {
+    await sleep(1300);
+    nextPods = pods(next, 'idle'); forced = null;
+  }
+
+  [0,1,2,3].forEach(i => setStage(i, ''));
+  $('#go').textContent = 'Deploy v' + next;
+  busy = false; render();
+}
+
+document.querySelectorAll('.seg button').forEach(b => b.onclick = () => {
+  strategy = b.dataset.s;
+  document.querySelectorAll('.seg button').forEach(x => x.setAttribute('aria-pressed', x === b));
+  $('#desc').textContent = DESC[strategy];
+});
+const storeGet = (k, d='') => { try { return localStorage.getItem(k) || d; } catch(_) { return d; } };
+const storeSet = (k, v) => { try { localStorage.setItem(k, v); } catch(_) {} };
+let authToken = storeGet('zd_token', '');
+let authUser = storeGet('zd_user', 'admin');
+role = storeGet('zd_role', 'admin');
+
+function updateAuthUI(){
+  $('#authBadge').textContent = 'User: ' + authUser + ' (' + (role === 'admin' ? 'Admin' : 'Viewer') + ')';
+  if (typeof curPods !== 'undefined' && curPods) render();
+}
+async function loginUser(username, password){
+  $('#loginErr').style.display = 'none';
+  try {
+    const res = await fetch('/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password })
+    });
+    const d = await res.json();
+    if (!res.ok) {
+      $('#loginErr').textContent = d.error || 'Login failed';
+      $('#loginErr').style.display = 'block';
+      return;
+    }
+    authToken = d.token; authUser = d.username; role = d.role;
+    storeSet('zd_token', authToken);
+    storeSet('zd_user', authUser);
+    storeSet('zd_role', role);
+    $('#loginModal').style.display = 'none';
+    log('JWT Authenticated as <em>' + authUser + ' (' + role + ')</em>.');
+    updateAuthUI();
+  } catch(_) {
+    // Offline fallback
+    role = username === 'viewer' ? 'viewer' : 'admin'; authUser = username;
+    $('#loginModal').style.display = 'none';
+    updateAuthUI();
+  }
+}
+$('#loginOpenBtn').onclick = () => { $('#loginModal').style.display = 'flex'; };
+$('#closeLogin').onclick = () => { $('#loginModal').style.display = 'none'; };
+$('#doLogin').onclick = () => loginUser($('#uName').value.trim(), $('#uPass').value);
+$('#quickAdmin').onclick = () => { $('#uName').value = 'admin'; $('#uPass').value = 'admin123'; loginUser('admin', 'admin123'); };
+$('#quickViewer').onclick = () => { $('#uName').value = 'viewer'; $('#uPass').value = 'viewer123'; loginUser('viewer', 'viewer123'); };
+updateAuthUI();
+$('#go').onclick = deploy;
+$('#reset').onclick = () => { if (!busy && role === 'admin') init(); };
+$('#desc').textContent = DESC[strategy];
+init();
+
+let backendOnline = false;
+async function syncBackend(){
+  try {
+    const [infoRes, auditRes] = await Promise.all([
+      fetch('/api/info', {cache:'no-store'}),
+      fetch('/api/audit', {cache:'no-store'})
+    ]);
+    if (infoRes.ok) {
+      const d = await infoRes.json();
+      backendOnline = true;
+      $('#backendMode').textContent = 'Live Node.js Pod: ' + (d.pod || 'local') + ' (v' + d.version + ')';
+      if (!authToken) await loginUser('admin', 'admin123');
+    }
+    if (auditRes.ok) {
+      const list = await auditRes.json();
+      if (Array.isArray(list) && list.length) {
+        auditData = list;
+        renderAuditTable();
+      }
+    }
+  } catch(_) {}
+}
+
+$('#auditFilter').onchange = renderAuditTable;
+$('#podCount').onchange = () => { if (!busy) init(); };
+$('#exportCsv').onclick = () => {
+  const csv = ['Time,Version,Strategy,Actor,Outcome', ...auditData.map(e => [e.time, e.version, e.strategy, e.actor, e.outcome].map(x => '"' + String(x).replace(/"/g, '""') + '"').join(','))].join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+  a.download = 'deployment-audit.csv';
+  a.click();
+};
+$('#clearAudit').onclick = async () => {
+  if (busy || role === 'viewer') return;
+  auditData = [{ time: 'Initial', version: 'v1.2.3', strategy: 'Baseline', actor: 'System', outcome: 'Live (3/3 Pods)', ok: true }];
+  renderAuditTable();
+  if (backendOnline && authToken) {
+    await fetch('/api/audit', { method: 'DELETE', headers: { 'Authorization': 'Bearer ' + authToken } }).catch(() => {});
+  }
+  init();
+};
+$('#manualRb').onclick = async () => {
+  if (busy || role === 'viewer' || !prevVer) return;
+  const target = prevVer;
+  log('<em>Manual Rollback</em> initiated to v' + target);
+  addAudit('v' + cur, 'manual', 'Rolled Back to v' + target, false);
+  next = cur; cur = target; prevVer = null;
+  $('#go').textContent = 'Deploy v' + next;
+  render();
+};
+$('#metricsOpenBtn').onclick = async () => {
+  $('#metricsModal').style.display = 'flex';
+  $('#metricsPre').textContent = 'Fetching /api/info and /metrics...';
+  try {
+    const [r1, r2] = await Promise.all([fetch('/api/info', {cache:'no-store'}), fetch('/metrics', {cache:'no-store'})]);
+    const info = r1.ok ? await r1.json() : { mode: 'Offline Simulation' };
+    const met = r2.ok ? await r2.text() : '# Offline simulation mode';
+    $('#metricsPre').textContent = 'GET /api/info\n' + JSON.stringify(info, null, 2) + '\n\nGET /metrics\n' + met;
+  } catch(_) {
+    $('#metricsPre').textContent = 'Offline Simulation Mode (start Node.js server for live /api/info & /metrics)';
+  }
+};
+$('#closeMetrics').onclick = () => { $('#metricsModal').style.display = 'none'; };
+
+syncBackend();
+</script>
+</body>
+</html>
