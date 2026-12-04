@@ -1,3 +1,6 @@
 node_modules
-data
-.git
+k8s
+scripts
+test
+.github
+*.md

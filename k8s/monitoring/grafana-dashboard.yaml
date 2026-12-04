@@ -1,0 +1,129 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: grafana-dashboard }
+data:
+  zd.json: |
+    {
+     "uid": "zd-main",
+     "title": "Zero Downtime Deployment",
+     "schemaVersion": 39,
+     "refresh": "5s",
+     "time": {
+      "from": "now-5m",
+      "to": "now"
+     },
+     "panels": [
+      {
+       "id": 1,
+       "title": "Requests per second by version",
+       "type": "timeseries",
+       "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+       },
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prom"
+       },
+       "fieldConfig": {
+        "defaults": {
+         "unit": "reqps"
+        },
+        "overrides": []
+       },
+       "targets": [
+        {
+         "expr": "sum by (version) (rate(http_requests_total{route=\"/api/info\"}[30s]))",
+         "legendFormat": "{{version}}",
+         "refId": "A"
+        }
+       ]
+      },
+      {
+       "id": 2,
+       "title": "Error rate",
+       "type": "timeseries",
+       "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+       },
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prom"
+       },
+       "fieldConfig": {
+        "defaults": {
+         "unit": "percent"
+        },
+        "overrides": []
+       },
+       "targets": [
+        {
+         "expr": "100 * sum(rate(http_requests_total{status=~\"5..\"}[30s])) / sum(rate(http_requests_total[30s]))",
+         "legendFormat": "errors",
+         "refId": "A"
+        }
+       ]
+      },
+      {
+       "id": 3,
+       "title": "Running pods by version",
+       "type": "bargauge",
+       "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+       },
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prom"
+       },
+       "fieldConfig": {
+        "defaults": {
+         "unit": "short"
+        },
+        "overrides": []
+       },
+       "targets": [
+        {
+         "expr": "count by (version) (app_info)",
+         "legendFormat": "{{version}}",
+         "refId": "A"
+        }
+       ]
+      },
+      {
+       "id": 4,
+       "title": "p95 latency",
+       "type": "timeseries",
+       "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+       },
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prom"
+       },
+       "fieldConfig": {
+        "defaults": {
+         "unit": "s"
+        },
+        "overrides": []
+       },
+       "targets": [
+        {
+         "expr": "histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket[30s])))",
+         "legendFormat": "p95",
+         "refId": "A"
+        }
+       ]
+      }
+     ]
+    }

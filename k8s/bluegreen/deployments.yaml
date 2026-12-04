@@ -1,0 +1,63 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: zd-blue
+spec:
+  replicas: 3
+  revisionHistoryLimit: 5
+  progressDeadlineSeconds: 60
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }   # never remove a pod before a new one is ready
+  selector:
+    matchLabels: { app: zd-bg, slot: blue }
+  template:
+    metadata:
+      labels: { app: zd-bg, slot: blue }
+      annotations: { prometheus.io/scrape: "true", prometheus.io/port: "3000" }
+    spec:
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: app
+          image: zd-app:1.0.0
+          imagePullPolicy: IfNotPresent
+          ports: [{ containerPort: 3000 }]
+          env: [{ name: DEPLOY_COLOR, value: "blue" }]
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { cpu: 250m, memory: 128Mi }
+          readinessProbe: { httpGet: { path: /health, port: 3000 }, periodSeconds: 2, failureThreshold: 2 }
+          livenessProbe: { httpGet: { path: /health, port: 3000 }, initialDelaySeconds: 10, periodSeconds: 10 }
+          lifecycle: { preStop: { exec: { command: ["sleep", "5"] } } }   # lets the Service stop sending traffic first
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: zd-green
+spec:
+  replicas: 0
+  revisionHistoryLimit: 5
+  progressDeadlineSeconds: 60
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }   # never remove a pod before a new one is ready
+  selector:
+    matchLabels: { app: zd-bg, slot: green }
+  template:
+    metadata:
+      labels: { app: zd-bg, slot: green }
+      annotations: { prometheus.io/scrape: "true", prometheus.io/port: "3000" }
+    spec:
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: app
+          image: zd-app:1.0.0
+          imagePullPolicy: IfNotPresent
+          ports: [{ containerPort: 3000 }]
+          env: [{ name: DEPLOY_COLOR, value: "green" }]
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { cpu: 250m, memory: 128Mi }
+          readinessProbe: { httpGet: { path: /health, port: 3000 }, periodSeconds: 2, failureThreshold: 2 }
+          livenessProbe: { httpGet: { path: /health, port: 3000 }, initialDelaySeconds: 10, periodSeconds: 10 }
+          lifecycle: { preStop: { exec: { command: ["sleep", "5"] } } }   # lets the Service stop sending traffic first

@@ -1,12 +1,8 @@
 {
-  "name": "zero-downtime-auto-deployment",
-  "version": "1.2.4",
+  "name": "zero-downtime-app",
+  "version": "1.0.0",
+  "description": "Zero downtime CI/CD demo on Kubernetes with monitoring",
   "main": "server.js",
-  "scripts": {
-    "start": "node server.js",
-    "test": "node test.js"
-  },
-  "dependencies": {
-    "express": "^4.19.2"
-  }
+  "scripts": { "start": "node server.js", "dev": "node --watch server.js", "test": "node --test" },
+  "dependencies": { "express": "^4.19.2", "prom-client": "^15.1.3" }
 }

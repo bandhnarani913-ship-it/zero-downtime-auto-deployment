@@ -1,9 +1,11 @@
 FROM node:20-alpine
 WORKDIR /app
 COPY package*.json ./
-RUN npm ci --only=production
+RUN npm install --omit=dev
 COPY . .
-ENV APP_VERSION=1.2.4
+ARG APP_VERSION=1.0.0
+ARG BROKEN=none
+ENV PORT=3000 APP_VERSION=$APP_VERSION BROKEN=$BROKEN
 EXPOSE 3000
-HEALTHCHECK --interval=10s --timeout=3s CMD wget -qO- http://localhost:3000/health || exit 1
+USER node
 CMD ["node", "server.js"]
