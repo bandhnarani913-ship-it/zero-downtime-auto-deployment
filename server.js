@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const express = require('express');
 const fs = require('fs');
+const https = require('https');
 const os = require('os');
 const path = require('path');
 const client = require('prom-client');
@@ -10,7 +11,7 @@ const PORT = process.env.PORT || 3000;
 const COLOR = process.env.DEPLOY_COLOR || 'blue';
 const BROKEN = process.env.BROKEN || 'none';
 const JWT_SECRET = process.env.JWT_SECRET || 'zd-local-dev-secret-2026';
-const DATA_DIR = path.join(os.tmpdir(), 'zd-data');
+const DATA_DIR = path.join(__dirname, 'data');
 const AUDIT_FILE = process.env.AUDIT_FILE || path.join(DATA_DIR, 'audit.json');
 const startedAt = Date.now();
 let requestsServed = 0;
@@ -145,6 +146,49 @@ app.post('/api/rollback', requireAdmin, (req, res) => {
   st.history = st.history.slice(0, 50);
   writeState(st);
   res.json({ ok: true, version: st.activeVersion, pod: os.hostname() });
+});
+
+
+function k8sScaleDeployment(replicas) {
+  return new Promise((resolve) => {
+    const tokenPath = '/var/run/secrets/kubernetes.io/serviceaccount/token';
+    const nsPath = '/var/run/secrets/kubernetes.io/serviceaccount/namespace';
+    const caPath = '/var/run/secrets/kubernetes.io/serviceaccount/ca.crt';
+    if (!fs.existsSync(tokenPath)) return resolve({ ok: true, mode: 'local', replicas });
+    try {
+      const token = fs.readFileSync(tokenPath, 'utf8').trim();
+      const ns = fs.existsSync(nsPath) ? fs.readFileSync(nsPath, 'utf8').trim() : 'default';
+      const ca = fs.existsSync(caPath) ? fs.readFileSync(caPath) : undefined;
+      const body = JSON.stringify({ spec: { replicas } });
+      const req = https.request({
+        hostname: 'kubernetes.default.svc',
+        port: 443,
+        path: `/apis/apps/v1/namespaces/${ns}/deployments/zd-app/scale`,
+        method: 'PATCH',
+        ca,
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/merge-patch+json',
+          'Content-Length': Buffer.byteLength(body)
+        }
+      }, (res) => {
+        let data = '';
+        res.on('data', c => data += c);
+        res.on('end', () => resolve({ ok: res.statusCode >= 200 && res.statusCode < 300, status: res.statusCode, mode: 'kubernetes', replicas, detail: data }));
+      });
+      req.on('error', err => resolve({ ok: false, mode: 'kubernetes', error: err.message }));
+      req.write(body);
+      req.end();
+    } catch (err) {
+      resolve({ ok: false, mode: 'kubernetes', error: err.message });
+    }
+  });
+}
+
+app.post('/api/scale', requireAdmin, async (req, res) => {
+  const replicas = Math.max(1, Math.min(10, parseInt((req.body || {}).replicas, 10) || 3));
+  const result = await k8sScaleDeployment(replicas);
+  res.status(result.ok ? 200 : 500).json(result);
 });
 
 app.delete('/api/audit', requireAdmin, (req, res) => {

@@ -517,7 +517,25 @@ async function syncBackend(){
 }
 
 $('#auditFilter').onchange = renderAuditTable;
-$('#podCount').onchange = () => { if (!busy) init(); };
+$('#podCount').onchange = async () => {
+  if (busy) return;
+  const reps = +$('#podCount').value;
+  init();
+  if (backendOnline && authToken && role === 'admin') {
+    try {
+      const r = await fetch('/api/scale', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + authToken },
+        body: JSON.stringify({ replicas: reps })
+      });
+      const d = await r.json();
+      if (d.ok && d.mode === 'kubernetes') {
+        log('Kubernetes <em>zd-app</em> scaled to <em>' + reps + ' real pods</em>.');
+        showToast('Kubernetes scaled to ' + reps + ' real pods!');
+      }
+    } catch(_) {}
+  }
+};
 $('#exportCsv').onclick = () => {
   const csv = ['Time,Version,Strategy,Actor,Outcome', ...auditData.map(e => [e.time, e.version, e.strategy, e.actor, e.outcome].map(x => '"' + String(x).replace(/"/g, '""') + '"').join(','))].join('\n');
   const a = document.createElement('a');
